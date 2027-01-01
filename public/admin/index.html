@@ -1,0 +1,56 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Admin Aduan | Transport for Yogyakarta</title>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--k:#f8c530;--t:#1c1b19}*{box-sizing:border-box}body{margin:0;background:#f5f5f2;color:var(--t);font:15px/1.5 Overpass,system-ui,sans-serif}
+header{background:var(--t);border-bottom:8px solid var(--k);padding:14px 20px}header img{width:150px}main{max-width:860px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:7px 9px;border:2px solid #cfcdc5;border-radius:5px;background:#fff;color:var(--t);max-width:100%}
+button{background:var(--k);border-color:var(--t);font-weight:800;cursor:pointer}.baris{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+article{background:#fff;border-left:6px solid var(--k);padding:12px 14px;margin:14px 0}b.plat{background:var(--k);border:2px solid var(--t);border-radius:4px;min-width:56px;text-align:center}
+img.bukti{max-width:100%;max-height:420px;display:block}#pesan{font-weight:600}[hidden]{display:none!important}
+</style>
+<header><img src="/logo.svg" alt="Transport for Yogyakarta"></header>
+<main><p id="pesan" role="status"></p>
+<form id="masuk" class="baris"><input id="nama" placeholder="Nama Anda" required><input id="kunci" type="password" placeholder="Kata sandi admin" required><button>Masuk</button></form>
+<div id="isi" hidden><form id="saring" class="baris">
+<input type="date" name="dari" aria-label="Dari tanggal"><input type="date" name="sampai" aria-label="Sampai tanggal">
+<input name="jalur" placeholder="Jalur" size="6"><input name="unit" placeholder="Unit" size="6">
+<select name="kategori" aria-label="Kategori"><option value="">Semua masalah</option></select>
+<select name="verifikasi" aria-label="Status"><option value="">Semua status</option><option>belum</option><option>disetujui</option><option>ditolak</option></select>
+<button>Tampilkan</button></form><div id="daftar"></div></div></main>
+<script>
+const $=id=>document.getElementById(id);let sesi={};
+async function api(isi){
+  const r=await fetch('/api/admin',{method:'POST',body:JSON.stringify({...sesi,...isi})}),j=await r.json();
+  if(!r.ok){$('pesan').textContent=j.pesan;throw new Error(j.pesan)}return j;
+}
+function el(tag,attr={},...anak){const e=Object.assign(document.createElement(tag),attr);e.append(...anak);return e}
+const pilih=(opsi,nilai,label)=>{const s=el('select',{ariaLabel:label},...opsi.map(o=>el('option',{textContent:o})));s.value=nilai;return s};
+const tombol=(teks,fn)=>el('button',{type:'button',textContent:teks,onclick:async e=>{e.target.disabled=true;try{await fn()}finally{e.target.disabled=false}}});
+async function muat(){
+  const saring=Object.fromEntries(new FormData($('saring'))),d=await api({aksi:'daftar',...saring});
+  const k=$('saring').kategori;if(k.length===1)d.kategori.forEach(x=>k.add(new Option(x)));
+  const ubah=async isi=>{await api(isi);await muat();$('pesan').textContent='Perubahan disimpan.'};
+  $('pesan').textContent=`${d.laporan.length} laporan ditampilkan (maksimal 50, terbaru di atas).`;
+  $('daftar').replaceChildren(...d.laporan.map(l=>{
+    const kat=pilih(d.kategori,l.kategori,'Kategori'),waktu=el('input',{type:'datetime-local',value:l.waktu,ariaLabel:'Waktu kejadian'}),
+      lok=el('input',{value:l.lokasi||'',ariaLabel:'Lokasi'}),ver=pilih(['belum','disetujui','ditolak'],l.verifikasi,'Verifikasi');
+    const a=el('article',{},el('div',{},el('strong',{textContent:`Aduan #${l.id}`}),` dari ${l.sumber}, pelapor: ${l.pelapor||'anonim'}`));
+    [l,...l.gabungan].forEach(x=>x.keterangan&&a.append(el('div',{textContent:x.keterangan})));
+    a.append(el('div',{className:'baris'},kat,waktu,lok,ver,tombol('Simpan',()=>ubah({aksi:'ubah',id:l.id,kategori:kat.value,waktu:waktu.value,lokasi:lok.value,verifikasi:ver.value}))));
+    l.unit.forEach(u=>{
+      const j=pilih(d.jalur,u.jalur,'Jalur'),t=pilih(['masuk','diteruskan','selesai'],u.tindak_lanjut,'Tindak lanjut');
+      a.append(el('div',{className:'baris'},el('b',{className:'plat',textContent:u.no_lambung}),j,t,tombol('Simpan unit',()=>ubah({aksi:'unit',id:l.id,rid:u.id,jalur:j.value,tindak:t.value})),u.perlu_cek?'Perlu dicek':''));
+    });
+    const foto=el('div',{className:'baris'});
+    [l,...l.gabungan].forEach(x=>{for(let i=0;i<x.n;i++){const b=tombol(`Foto #${x.id}.${i+1}`,async()=>{
+      const f=await api({aksi:'foto',id:x.id,ke:i});b.replaceWith(el('img',{className:'bukti',alt:'Foto aduan',src:'data:image/jpeg;base64,'+f.data}))});foto.append(b)}});
+    a.append(foto);
+    if(l.mirip)a.append(el('div',{className:'baris'},`Mungkin sama dengan #${l.mirip}`,tombol(`Gabungkan ke #${l.mirip}`,()=>ubah({aksi:'gabung',id:l.id,ke:l.mirip}))));
+    l.gabungan.forEach(x=>a.append(el('div',{className:'baris'},`Gabungan: #${x.id}`,tombol('Pisahkan',()=>ubah({aksi:'lepas',id:x.id})))));
+    return a;
+  }));
+}
+$('masuk').onsubmit=async e=>{e.preventDefault();sesi={nama:$('nama').value,kunci:$('kunci').value};await muat();$('masuk').hidden=true;$('isi').hidden=false};
+$('saring').onsubmit=e=>{e.preventDefault();muat()};
+</script></html>

@@ -11,3 +11,6 @@ Foto disimpan sebagai file_id Telegram, jadi tidak memakai kuota penyimpanan.
 
 ## Tahap 3 (form web)
 Lihat `sql/tahap3.sql`. Variabel baru: `ADMIN_CHAT_ID`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`.
+
+## Tahap 4 (admin di /admin/)
+Jalankan `sql/tahap4.sql`, tambahkan variabel `ADMIN_PASSWORD`, lalu deploy.
