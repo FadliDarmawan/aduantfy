@@ -72,6 +72,16 @@ def aksi(b, nama):
     q("insert into riwayat(laporan_id,nama,aksi) values (%s,%s,%s)", (i, nama, json.dumps(catatan, ensure_ascii=False)))
     return {"ok": True}
 
+def periksa(b, xff):
+    sandi = os.environ["ADMIN_PASSWORD"]
+    ip = "admin:" + hashlib.sha256((sandi + xff.split(",")[0]).encode()).hexdigest()
+    if q("select count(*) n from kiriman where ip=%s and waktu > now() - interval '1 hour'", (ip,))[0]["n"] >= 10:
+        return 429, "Terlalu banyak percobaan. Coba lagi dalam satu jam."
+    if not hmac.compare_digest(str(b.get("kunci", "")).encode(), sandi.encode()):
+        q("insert into kiriman(ip) values (%s)", (ip,))
+        return 401, "Kata sandi salah."
+    if not str(b.get("nama", "")).strip(): return 400, "Isi nama Anda."
+
 class handler(BaseHTTPRequestHandler):
     def balas(self, status, data):
         self.send_response(status)
@@ -83,15 +93,9 @@ class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            sandi = os.environ["ADMIN_PASSWORD"]
-            ip = "admin:" + hashlib.sha256((sandi + self.headers.get("x-forwarded-for", "").split(",")[0]).encode()).hexdigest()
-            if q("select count(*) n from kiriman where ip=%s and waktu > now() - interval '1 hour'", (ip,))[0]["n"] >= 10:
-                return self.balas(429, {"pesan": "Terlalu banyak percobaan. Coba lagi dalam satu jam."})
-            if not hmac.compare_digest(str(b.get("kunci", "")).encode(), sandi.encode()):
-                q("insert into kiriman(ip) values (%s)", (ip,))
-                return self.balas(401, {"pesan": "Kata sandi salah."})
-            nama = str(b.get("nama", "")).strip()[:60]
-            if not nama: return self.balas(400, {"pesan": "Isi nama Anda."})
+            tolak = periksa(b, self.headers.get("x-forwarded-for", ""))
+            if tolak: return self.balas(tolak[0], {"pesan": tolak[1]})
+            nama = str(b["nama"]).strip()[:60]
             self.balas(200, aksi(b, nama))
         except Exception as e:
             print("GAGAL:", repr(e))

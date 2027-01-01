@@ -14,3 +14,6 @@ Lihat `sql/tahap3.sql`. Variabel baru: `ADMIN_CHAT_ID`, `TURNSTILE_SITE_KEY`, `T
 
 ## Tahap 4 (admin di /admin/)
 Jalankan `sql/tahap4.sql`, tambahkan variabel `ADMIN_PASSWORD`, lalu deploy.
+
+## Tahap 5
+Jalankan `sql/tahap4b.sql` dan `sql/tahap5.sql`. Laporan: /laporan/ , dashboard publik: /dashboard/

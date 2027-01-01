@@ -1,0 +1,13 @@
+:root{--k:#f8c530;--t:#1c1b19}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#e9e8e3;color:var(--t);font:14px/1.45 Overpass,system-ui,sans-serif}
+.alat{max-width:210mm;margin:12px auto;padding:0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input,select,button,textarea{font:inherit;padding:7px 9px;border:2px solid #cfcdc5;border-radius:5px;background:#fff;color:var(--t)}
+button{background:var(--k);border-color:var(--t);font-weight:800;cursor:pointer}[hidden]{display:none!important}
+#kertas{max-width:210mm;margin:0 auto 30px;background:#fff;padding:12mm}
+.kop{background:var(--t);color:#fff;border-bottom:8px solid var(--k);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}.kop img{width:150px}
+h1{font-size:1.35rem;margin:16px 0 2px}h2{font-size:1rem;margin:18px 0 6px}
+.ringkas{display:flex;gap:28px;margin:10px 0}.ringkas b{display:block;font-size:1.8rem;line-height:1.1}
+.gulir{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #bbb;padding:3px 6px;text-align:left}th{background:var(--k)}
+textarea{width:100%;min-height:80px}#foto{display:flex;flex-wrap:wrap;gap:8px}#foto figure{margin:0;width:31%;break-inside:avoid}#foto img{width:100%;max-height:70mm;object-fit:contain}
+@page{size:A4 portrait;margin:12mm}
+@media print{body{background:#fff;font-size:12px}.alat,.layar{display:none!important}#kertas{padding:0;margin:0;max-width:none}.gulir{overflow:visible}tr{break-inside:avoid}h2{break-after:avoid}textarea{border:0;padding:0;field-sizing:content}}

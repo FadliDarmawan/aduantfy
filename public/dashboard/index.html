@@ -1,0 +1,11 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/rekap.css"><title>Dashboard Aduan Trans Jogja</title>
+<form id="f" class="alat"><select name="jenis" aria-label="Jenis periode"><option value="hari">Harian</option><option value="minggu">Mingguan</option><option value="bulan" selected>Bulanan</option><option value="tahun">Tahunan</option></select><input type="date" name="tanggal" aria-label="Tanggal dalam periode" required><button>Tampilkan</button></form><p class="alat" id="pesan" role="status"></p>
+<div id="kertas" hidden><div class="kop"><img src="/logo.svg" alt="Transport for Yogyakarta"><span>Aduan layanan Trans Jogja</span></div><h1>Rekapitulasi aduan</h1><div id="periode"></div><div id="data"></div></div>
+<script src="/rekap.js"></script><script>
+$('f').tanggal.value=new Date(Date.now()+7*36e5).toISOString().slice(0,10);
+async function muat(){
+  const r=await fetch('/api/rekap?'+new URLSearchParams(new FormData($('f')))),j=await r.json();
+  $('kertas').hidden=!r.ok;$('pesan').textContent=r.ok?'':j.pesan;if(r.ok)gambar(j);
+}
+$('f').onsubmit=e=>{e.preventDefault();muat()};muat();
+</script></html>
