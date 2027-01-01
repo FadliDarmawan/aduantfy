@@ -1,4 +1,5 @@
 import json, os, sys, urllib.request
+import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 import psycopg
@@ -24,7 +25,17 @@ def simpan_sesi(chat, d):
     q("insert into sesi values (%s,%s) on conflict (chat_id) do update set draf=excluded.draf", (chat, Jsonb(d)))
 
 def tg(method, **data):
-    return http(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{method}", data)
+    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{method}"
+    for coba in range(3):
+        try:
+            return http(url, data)
+        except urllib.error.HTTPError:
+            raise  # ditolak Telegram, percuma diulang
+        except OSError as e:
+            if coba == 2:
+                raise
+            print("Ulangi Telegram:", method, repr(e))
+            time.sleep(0.5)
 
 def kirim(chat, teks, tombol=None):
     extra = {"reply_markup": {"inline_keyboard": [[{"text": a, "callback_data": b}] for a, b in tombol]}} if tombol else {}
