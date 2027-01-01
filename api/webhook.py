@@ -82,14 +82,78 @@ def simpan(d, unit, pelapor, sumber="telegram"):
                       (nomor, n, jalur_dari(d, unit, n), cek))
     return nomor
 
+def teks_aduan(i):
+    x = q("select *, to_char(waktu_kejadian at time zone 'Asia/Jakarta','DD/MM/YYYY HH24.MI') w from laporan where id=%s", (i,))[0]
+    unit = q("select no_lambung, jalur, perlu_cek from laporan_unit where laporan_id=%s order by id", (i,))
+    baris = [f"Aduan #{i} dari {x['sumber']}",
+             "Status: " + ("❌ DITOLAK" if x["verifikasi"] == "ditolak" else "✅ Masuk rekap")]
+    if x["gabung_ke"]: baris.append(f"Digabung ke #{x['gabung_ke']}")
+    baris += ["", f"Masalah: {x['kategori']}", f"Waktu: {x['w']} WIB", f"Lokasi: {x['lokasi'] or '-'}", "Unit:"]
+    baris += [f"- {u['no_lambung']} (jalur {u['jalur'] or '-'})" + (" ⚠️ perlu dicek" if u["perlu_cek"] else "") for u in unit]
+    baris += [f"Pelapor: {(x['pelapor'] or {}).get('nama') or 'anonim'}", f"Foto: {len(x['foto'])}", "",
+              f"Keterangan: {(x['keterangan'] or '-')[:1500]}"]
+    return "\n".join(baris)
+
+def tombol_admin(i):
+    return {"inline_keyboard": [[{"text": "✅ Terima", "callback_data": f"adm:1:{i}"},
+                                 {"text": "❌ Tolak", "callback_data": f"adm:0:{i}"}]]}
+
+def kabari_grup(i, dengan_foto=False):
+    grup = os.environ.get("ADMIN_CHAT_ID")
+    if not grup: return
+    try:  # gagal memberi kabar tidak boleh menggagalkan aduan
+        if dengan_foto:
+            for f in q("select foto from laporan where id=%s", (i,))[0]["foto"]:
+                tg("sendPhoto", chat_id=grup, photo=f, caption=f"Aduan #{i}")
+        tg("sendMessage", chat_id=grup, text=teks_aduan(i), reply_markup=tombol_admin(i))
+    except Exception as e:
+        print("GAGAL kabar grup:", repr(e))
+
+def statistik(arg):
+    from rekap import rekap  # diimpor di sini agar tidak melingkar
+    nama = {"hari": "Hari ini", "minggu": "Minggu ini", "bulan": "Bulan ini", "tahun": "Tahun ini"}
+    if arg not in nama:
+        baris = ["Statistik aduan (yang ditolak tidak dihitung)"]
+        for j in nama:
+            r = dict(rekap({"jenis": j}, False)["ringkas"])
+            baris.append(f"{nama[j]}: {r['Laporan']} laporan, {r['Unit terdampak']} unit, {r['Kejadian unit']} kejadian")
+        return "\n".join(baris + ["", "Rincian: /stats hari, minggu, bulan, atau tahun"])
+    h = rekap({"jenis": arg}, False)
+    jalur, unit = h["tabel"][0], h["tabel"][1]
+    baris = [f"Rekap {h['periode']}"] + [f"{n}: {v}" for n, v in h["ringkas"]]
+    if jalur["baris"]:
+        baris += ["", "Per masalah (kejadian unit):"]
+        baris += [f"- {k}: {sum(b[i] for b in jalur['baris'])}" for i, k in enumerate(jalur["kepala"][1:-1], 1)]
+        baris += ["", "Per jalur:"] + [f"- {b[0]}: {b[-1]}" for b in jalur["baris"]]
+        baris += ["", "Unit terbanyak:"] + [f"- {u} (jalur {j}): {n}" for u, j, n in unit["baris"][:5]]
+    return "\n".join(baris)
+
+def grup_admin(chat, msg, cb):
+    teks = (msg.get("text") or "").split()
+    perintah = teks[0].split("@")[0] if teks and not cb else ""
+    if perintah == "/idgrup": return kirim(chat, f"ADMIN_CHAT_ID: {chat}")
+    if str(chat) != os.environ.get("ADMIN_CHAT_ID"): return
+    if perintah == "/stats": return kirim(chat, statistik(teks[1].lower() if len(teks) > 1 else ""))
+    if not cb or not cb["data"].startswith("adm:"): return
+    _, terima, i = cb["data"].split(":")
+    status = "disetujui" if terima == "1" else "ditolak"
+    nama = cb["from"].get("first_name", "admin")
+    ubah = q("update laporan set verifikasi=%s where id=(select coalesce(gabung_ke,id) from laporan where id=%s) returning id", (status, int(i)))
+    if not ubah: return tg("answerCallbackQuery", callback_query_id=cb["id"], text="Aduan tidak ditemukan")
+    q("insert into riwayat(laporan_id,nama,aksi) values (%s,%s,%s)", (ubah[0]["id"], nama, f"telegram: {status}"))
+    tg("answerCallbackQuery", callback_query_id=cb["id"], text=f"Aduan #{ubah[0]['id']} {status}")
+    try:
+        tg("editMessageText", chat_id=chat, message_id=msg["message_id"], reply_markup=tombol_admin(int(i)),
+           text=teks_aduan(int(i)) + f"\n\nDiubah oleh {nama}")
+    except urllib.error.HTTPError as e:
+        print("Pesan tidak diubah:", e.code)
+
 def proses(up):
     cb = up.get("callback_query")
     msg = cb["message"] if cb else up.get("message")
     if not msg: return
     if msg["chat"]["type"] != "private":
-        if (msg.get("text") or "").startswith("/idgrup"):
-            kirim(msg["chat"]["id"], f"ADMIN_CHAT_ID: {msg['chat']['id']}")
-        return
+        return grup_admin(msg["chat"]["id"], msg, cb)
     chat = msg["chat"]["id"]
     if cb: tg("answerCallbackQuery", callback_query_id=cb["id"])
     teks = "" if cb else (msg.get("text") or msg.get("caption") or "").strip()
@@ -114,7 +178,8 @@ def proses(up):
             dari = cb["from"]
             nomor = simpan(d, unit, None if a == "anon" else {"id": dari["id"], "nama": dari.get("first_name"), "username": dari.get("username")})
             hapus()
-            return kirim(chat, f"Aduan #{nomor} sudah masuk. Terima kasih.")
+            kirim(chat, f"Aduan #{nomor} sudah masuk. Terima kasih.")
+            return kabari_grup(nomor, dengan_foto=True)
     else:
         ulang_album = msg.get("media_group_id") and msg.get("media_group_id") == d.get("album")
         if msg.get("photo"):

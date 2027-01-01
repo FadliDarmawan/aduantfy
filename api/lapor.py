@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(__file__))
 from _parser import KATEGORI, WIB
-from webhook import q, http, simpan, ulang
+from webhook import q, http, simpan, ulang, kabari_grup
 
 BATAS = 5  # kiriman per jam per alamat IP
 
@@ -51,7 +51,9 @@ def terima(b, ip):
          "jalur_unit": pilihan, "ket": str(b.get("keterangan", ""))[:1000],
          "foto": [unggah(g, "Aduan web: " + ", ".join(nomor)) for g in gambar]}
     nama = str(b.get("nama", "")).strip()[:80]
-    return simpan(d, unit, {"nama": nama} if nama else None, "web")
+    nomor_aduan = simpan(d, unit, {"nama": nama} if nama else None, "web")
+    kabari_grup(nomor_aduan)  # foto sudah dikirim ke grup saat diunggah
+    return nomor_aduan
 
 class handler(BaseHTTPRequestHandler):
     def balas(self, status, data):
