@@ -8,3 +8,6 @@
    curl "https://api.telegram.org/bot<TOKEN>/setWebhook" -d url=https://<proyek>.vercel.app/api/webhook -d secret_token=<WEBHOOK_SECRET> -d max_connections=1
 
 Foto disimpan sebagai file_id Telegram, jadi tidak memakai kuota penyimpanan.
+
+## Tahap 3 (form web)
+Lihat `sql/tahap3.sql`. Variabel baru: `ADMIN_CHAT_ID`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`.

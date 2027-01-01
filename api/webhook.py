@@ -1,5 +1,4 @@
-import json, os, sys, urllib.request
-import time
+import json, os, sys, time, urllib.error, urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 import psycopg
@@ -24,18 +23,19 @@ def q(sql, args=()):
 def simpan_sesi(chat, d):
     q("insert into sesi values (%s,%s) on conflict (chat_id) do update set draf=excluded.draf", (chat, Jsonb(d)))
 
-def tg(method, **data):
-    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{method}"
+def ulang(fn):
     for coba in range(3):
         try:
-            return http(url, data)
+            return fn()
         except urllib.error.HTTPError:
-            raise  # ditolak Telegram, percuma diulang
+            raise  # ditolak, percuma diulang
         except OSError as e:
-            if coba == 2:
-                raise
-            print("Ulangi Telegram:", method, repr(e))
+            if coba == 2: raise
+            print("Ulangi Telegram:", repr(e))
             time.sleep(0.5)
+
+def tg(method, **data):
+    return ulang(lambda: http(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{method}", data))
 
 def kirim(chat, teks, tombol=None):
     extra = {"reply_markup": {"inline_keyboard": [[{"text": a, "callback_data": b}] for a, b in tombol]}} if tombol else {}
@@ -70,11 +70,11 @@ def jalur_dari(d, unit, n):
     # cadangan/OFF: pakai jawaban pelapor
     return unit[n]["jalur"] or d["jalur_unit"].get(n) or d.get("jalur")
 
-def simpan(d, unit, pelapor):
+def simpan(d, unit, pelapor, sumber="telegram"):
     # satu transaksi: laporan dan rinciannya tersimpan semua atau tidak sama sekali
     with psycopg.connect(os.environ["DATABASE_URL"], prepare_threshold=None) as c:
         nomor = c.execute("insert into laporan(sumber,waktu_kejadian,lokasi,kategori,keterangan,foto,pelapor) "
-            "values ('telegram',%s,%s,%s,%s,%s,%s) returning id", (d["waktu"], d["lokasi"], d["kategori"],
+            "values (%s,%s,%s,%s,%s,%s,%s) returning id", (sumber, d["waktu"], d["lokasi"], d["kategori"],
             d["ket"], d["foto"], Jsonb(pelapor) if pelapor else None)).fetchone()[0]
         for n in d["unit"]:
             cek = unit[n]["status"] != "SO" or bool(d.get("jalur") and unit[n]["jalur"] and d["jalur"] != unit[n]["jalur"])
@@ -85,7 +85,11 @@ def simpan(d, unit, pelapor):
 def proses(up):
     cb = up.get("callback_query")
     msg = cb["message"] if cb else up.get("message")
-    if not msg or msg["chat"]["type"] != "private": return
+    if not msg: return
+    if msg["chat"]["type"] != "private":
+        if (msg.get("text") or "").startswith("/idgrup"):
+            kirim(msg["chat"]["id"], f"ADMIN_CHAT_ID: {msg['chat']['id']}")
+        return
     chat = msg["chat"]["id"]
     if cb: tg("answerCallbackQuery", callback_query_id=cb["id"])
     teks = "" if cb else (msg.get("text") or msg.get("caption") or "").strip()
