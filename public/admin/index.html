@@ -8,6 +8,11 @@ input,select,button{font:inherit;padding:7px 9px;border:2px solid #cfcdc5;border
 button{background:var(--k);border-color:var(--t);font-weight:800;cursor:pointer}.baris{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
 article{background:#fff;border-left:6px solid var(--k);padding:12px 14px;margin:14px 0}b.plat{background:var(--k);border:2px solid var(--t);border-radius:4px;min-width:56px;text-align:center}
 img.bukti{max-width:100%;max-height:420px;display:block}#pesan{font-weight:600}[hidden]{display:none!important}
+button:disabled{opacity:.55;cursor:wait}button.tolak{background:#fff;border-color:#a32d1f;color:#a32d1f}
+.status{font-weight:800;padding:2px 10px;border-radius:99px;background:#d9f0d8;color:#1d5c22}.status.no{background:#f7dcd8;color:#a32d1f}
+img.bukti{width:150px;height:150px;object-fit:cover;cursor:zoom-in}img.bukti.besar{width:100%;height:auto;cursor:zoom-out}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,200%);visibility:hidden;background:var(--t);color:#fff;padding:12px 20px;border-radius:8px;border-bottom:5px solid var(--k);font-weight:800;transition:.3s}
+#toast.tampil{transform:translate(-50%,0);visibility:visible}@media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 <header><img src="/logo.svg" alt="Transport for Yogyakarta"></header>
 <main><p id="pesan" role="status"></p>
@@ -16,35 +21,45 @@ img.bukti{max-width:100%;max-height:420px;display:block}#pesan{font-weight:600}[
 <input type="date" name="dari" aria-label="Dari tanggal"><input type="date" name="sampai" aria-label="Sampai tanggal">
 <input name="jalur" placeholder="Jalur" size="6"><input name="unit" placeholder="Unit" size="6">
 <select name="kategori" aria-label="Kategori"><option value="">Semua masalah</option></select>
-<select name="verifikasi" aria-label="Status"><option value="">Semua status</option><option>belum</option><option>disetujui</option><option>ditolak</option></select>
+<select name="verifikasi" aria-label="Status"><option value="">Semua status</option><option value="disetujui">Masuk rekap</option><option value="ditolak">Ditolak</option></select>
 <button>Tampilkan</button></form><div id="daftar"></div></div></main>
+<div id="toast" role="status"></div>
 <script>
-const $=id=>document.getElementById(id);let sesi={};
+const $=id=>document.getElementById(id);let sesi={},jeda;
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('tampil');clearTimeout(jeda);jeda=setTimeout(()=>e.classList.remove('tampil'),2800)}
+const lihat=new IntersectionObserver(daftar=>daftar.forEach(async x=>{
+  if(!x.isIntersecting)return;lihat.unobserve(x.target);const w=x.target;
+  try{const f=await api({aksi:'foto',id:w.dataset.id,ke:w.dataset.ke});
+    w.replaceWith(el('img',{className:'bukti',alt:'Foto aduan',title:'Klik untuk memperbesar',src:'data:image/jpeg;base64,'+f.data,onclick:e=>e.target.classList.toggle('besar')}))}
+  catch{w.textContent='Foto gagal dimuat'}
+}));
 async function api(isi){
   const r=await fetch('/api/admin',{method:'POST',body:JSON.stringify({...sesi,...isi})}),j=await r.json();
-  if(!r.ok){$('pesan').textContent=j.pesan;throw new Error(j.pesan)}return j;
+  if(!r.ok){$('pesan').textContent=j.pesan;toast(j.pesan);throw new Error(j.pesan)}return j;
 }
 function el(tag,attr={},...anak){const e=Object.assign(document.createElement(tag),attr);e.append(...anak);return e}
 const pilih=(opsi,nilai,label)=>{const s=el('select',{ariaLabel:label},...opsi.map(o=>el('option',{textContent:o})));s.value=nilai;return s};
-const tombol=(teks,fn)=>el('button',{type:'button',textContent:teks,onclick:async e=>{e.target.disabled=true;try{await fn()}finally{e.target.disabled=false}}});
+const tombol=(teks,fn,kelas='')=>el('button',{type:'button',className:kelas,textContent:teks,onclick:async e=>{const b=e.target;b.disabled=true;b.textContent='Memproses…';try{await fn()}finally{b.disabled=false;b.textContent=teks}}});
 async function muat(){
   const saring=Object.fromEntries(new FormData($('saring'))),d=await api({aksi:'daftar',...saring});
   const k=$('saring').kategori;if(k.length===1)d.kategori.forEach(x=>k.add(new Option(x)));
-  const ubah=async isi=>{await api(isi);await muat();$('pesan').textContent='Perubahan disimpan.'};
+  const ubah=async(isi,kabar='Perubahan disimpan')=>{await api(isi);const y=scrollY;await muat();scrollTo(0,y);toast('✓ '+kabar)};
   $('pesan').textContent=`${d.laporan.length} laporan ditampilkan (maksimal 50, terbaru di atas).`;
   $('daftar').replaceChildren(...d.laporan.map(l=>{
     const kat=pilih(d.kategori,l.kategori,'Kategori'),waktu=el('input',{type:'datetime-local',value:l.waktu,ariaLabel:'Waktu kejadian'}),
-      lok=el('input',{value:l.lokasi||'',ariaLabel:'Lokasi'}),ver=pilih(['belum','disetujui','ditolak'],l.verifikasi,'Verifikasi');
-    const a=el('article',{},el('div',{},el('strong',{textContent:`Aduan #${l.id}`}),` dari ${l.sumber}, pelapor: ${l.pelapor||'anonim'}`));
+      lok=el('input',{value:l.lokasi||'',ariaLabel:'Lokasi'});
+    const simpan=(verifikasi,kabar)=>ubah({aksi:'ubah',id:l.id,kategori:kat.value,waktu:waktu.value,lokasi:lok.value,verifikasi},kabar),
+      ditolak=l.verifikasi==='ditolak';
+    const a=el('article',{},el('div',{},el('strong',{textContent:`Aduan #${l.id}`}),` dari ${l.sumber}, pelapor: ${l.pelapor||'anonim'} `,el('span',{className:ditolak?'status no':'status',textContent:ditolak?'Ditolak':'Masuk rekap'})));
     [l,...l.gabungan].forEach(x=>x.keterangan&&a.append(el('div',{textContent:x.keterangan})));
-    a.append(el('div',{className:'baris'},kat,waktu,lok,ver,tombol('Simpan',()=>ubah({aksi:'ubah',id:l.id,kategori:kat.value,waktu:waktu.value,lokasi:lok.value,verifikasi:ver.value}))));
+    a.append(el('div',{className:'baris'},kat,waktu,lok,tombol('Simpan',()=>simpan(l.verifikasi)),
+      ditolak?tombol('Terima lagi',()=>simpan('disetujui',`Aduan #${l.id} diterima`)):tombol('Tolak',()=>simpan('ditolak',`Aduan #${l.id} ditolak`),'tolak')));
     l.unit.forEach(u=>{
       const j=pilih(d.jalur,u.jalur,'Jalur'),t=pilih(['masuk','diteruskan','selesai'],u.tindak_lanjut,'Tindak lanjut');
       a.append(el('div',{className:'baris'},el('b',{className:'plat',textContent:u.no_lambung}),j,t,tombol('Simpan unit',()=>ubah({aksi:'unit',id:l.id,rid:u.id,jalur:j.value,tindak:t.value})),u.perlu_cek?'Perlu dicek':''));
     });
     const foto=el('div',{className:'baris'});
-    [l,...l.gabungan].forEach(x=>{for(let i=0;i<x.n;i++){const b=tombol(`Foto #${x.id}.${i+1}`,async()=>{
-      const f=await api({aksi:'foto',id:x.id,ke:i});b.replaceWith(el('img',{className:'bukti',alt:'Foto aduan',src:'data:image/jpeg;base64,'+f.data}))});foto.append(b)}});
+    [l,...l.gabungan].forEach(x=>{for(let i=0;i<x.n;i++){const w=el('span',{textContent:'Memuat foto…'});Object.assign(w.dataset,{id:x.id,ke:i});foto.append(w);lihat.observe(w)}});
     a.append(foto);
     if(l.mirip)a.append(el('div',{className:'baris'},`Mungkin sama dengan #${l.mirip}`,tombol(`Gabungkan ke #${l.mirip}`,()=>ubah({aksi:'gabung',id:l.id,ke:l.mirip}))));
     l.gabungan.forEach(x=>a.append(el('div',{className:'baris'},`Gabungan: #${x.id}`,tombol('Pisahkan',()=>ubah({aksi:'lepas',id:x.id})))));

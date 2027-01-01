@@ -114,7 +114,7 @@ def proses(up):
             dari = cb["from"]
             nomor = simpan(d, unit, None if a == "anon" else {"id": dari["id"], "nama": dari.get("first_name"), "username": dari.get("username")})
             hapus()
-            return kirim(chat, f"Aduan #{nomor} diterima dan menunggu verifikasi admin. Terima kasih.")
+            return kirim(chat, f"Aduan #{nomor} sudah masuk. Terima kasih.")
     else:
         ulang_album = msg.get("media_group_id") and msg.get("media_group_id") == d.get("album")
         if msg.get("photo"):

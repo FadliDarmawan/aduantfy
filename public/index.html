@@ -15,7 +15,7 @@ input,select,textarea{width:100%;font:inherit;padding:11px;border:2px solid #cfc
 button{width:100%;margin-top:24px;padding:14px;background:var(--k);border:2px solid var(--t);border-radius:6px;font:800 1.1rem Overpass,sans-serif;color:var(--t);cursor:pointer}
 button:disabled{opacity:.5}#pesan{font-weight:600;white-space:pre-line}
 </style>
-<header><div><img src="logo.svg" alt="Transport for Yogyakarta"><h1>Aduan layanan Trans Jogja</h1>Aduan diperiksa admin sebelum masuk rekap.</div></header>
+<header><div><img src="logo.svg" alt="Transport for Yogyakarta"><h1>Aduan layanan Trans Jogja</h1>Laporkan masalah layanan yang Anda temui.</div></header>
 <main><form id="f">
 <label for="unit">Nomor unit <small>boleh lebih dari satu, misalnya 117 120 atau L1-01</small></label><input id="unit" required autocomplete="off">
 <div id="plat" aria-live="polite"></div>
@@ -62,7 +62,7 @@ $('f').onsubmit=async e=>{
     document.querySelectorAll('#plat select').forEach(s=>isi.jalur[s.dataset.n]=s.value);
     const r=await fetch('/api/lapor',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(isi)}),j=await r.json();
     if(!r.ok)throw new Error(j.pesan);
-    $('f').reset();plat();$('waktu').value=sekarang();$('pesan').textContent=`Aduan #${j.nomor} terkirim dan menunggu verifikasi admin.`;
+    $('f').reset();plat();$('waktu').value=sekarang();$('pesan').textContent=`Aduan #${j.nomor} sudah masuk. Terima kasih.`;
   }catch(err){$('pesan').textContent=err instanceof Error&&err.message?err.message:'Aduan belum terkirim. Periksa koneksi lalu coba lagi.'}
   if(window.turnstile)turnstile.reset(widget);$('tombol').disabled=false;
 };
